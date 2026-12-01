@@ -3,7 +3,8 @@ name: ATS tests and daily Apify smoke
 on:
   push:
     branches: [main]
-  workflow_dispatch:
+  schedule:
+    - cron: '0 6 * * *'
 
 permissions:
   contents: read
@@ -20,7 +21,7 @@ jobs:
       - run: npm test
 
   smoke:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'schedule'
     needs: tests
     runs-on: ubuntu-latest
     timeout-minutes: 5
