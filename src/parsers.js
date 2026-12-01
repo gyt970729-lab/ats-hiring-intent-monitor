@@ -9,7 +9,7 @@ export function buildEndpoint(ats, slug) {
 
     switch (ats) {
         case 'greenhouse':
-            return `https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(cleanSlug)}/jobs?content=false`;
+            return `https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(cleanSlug)}/jobs?content=true`;
         case 'lever':
             return `https://api.lever.co/v0/postings/${encodeURIComponent(cleanSlug)}?mode=json`;
         case 'ashby':
@@ -53,7 +53,10 @@ export function parseAtsResponse(ats, slug, payload) {
         const jobs = Array.isArray(payload?.jobs) ? payload.jobs : [];
         return jobs.map((j) => {
             const location = j?.location?.name || '';
-            const department = Array.isArray(j?.departments) && j.departments[0]?.name ? j.departments[0].name : '';
+            // The public board returns departments only with content=true. Offices are locations.
+            const department = Array.isArray(j?.departments)
+                ? (j.departments.map((entry) => typeof entry?.name === 'string' ? entry.name.trim() : '').find(Boolean) ?? '')
+                : '';
             return {
                 ats,
                 companySlug: slug,

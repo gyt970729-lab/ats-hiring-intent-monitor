@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { buildEndpoint, parseAtsResponse, filterJobs, applyDelta } from '../src/parsers.js';
 
 test('buildEndpoint builds valid public JSON URLs for all 4 ATS providers', () => {
+    assert.equal(new URL(buildEndpoint('greenhouse', 'stripe')).searchParams.get('content'), 'true');
     assert.match(buildEndpoint('greenhouse', 'stripe'), /boards-api\.greenhouse\.io\/v1\/boards\/stripe\/jobs/);
     assert.match(buildEndpoint('lever', 'netflix'), /api\.lever\.co\/v0\/postings\/netflix/);
     assert.match(buildEndpoint('ashby', 'linear'), /api\.ashbyhq\.com\/posting-api\/job-board\/linear/);
@@ -60,4 +61,18 @@ test('applyDelta emits only unseen jobs when onlyNewJobs is true', () => {
     assert.equal(results[0].jobId, 'new-2');
     assert.equal(results[0].isNew, true);
     assert.deepEqual([...seen], ['lever:acme:old-1']);
+});
+
+test('Greenhouse reads the first named department and does not infer one from offices or metadata', () => {
+    const parsed = parseAtsResponse('greenhouse', 'stripe', {
+        jobs: [
+            { id: 8172510, title: 'Abuse Investigator', departments: [null, { name: '  ' }, { name: ' 8611 Security Analytics ' }, { name: 'Another team' }], offices: [{ name: 'US' }], metadata: null },
+            { id: 2, departments: [], offices: [{ name: 'US' }], metadata: [{ name: 'Office', value: 'US' }] },
+            { id: 3 },
+            { id: 4, departments: { name: 'Unexpected shape' } },
+        ],
+    });
+    assert.equal(parsed[0].department, '8611 Security Analytics');
+    assert.ok(parsed[0].intentSignals.includes('security-compliance'));
+    assert.deepEqual(parsed.slice(1).map((job) => job.department), ['', '', '']);
 });
