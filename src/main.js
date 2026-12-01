@@ -1,5 +1,5 @@
 import { Actor, log } from 'apify';
-import { buildEndpoint, parseAtsResponse, filterJobs, applyDelta } from './parsers.js';
+import { buildEndpoint, parseAtsResponse, filterJobs, applyDelta, jobCompositeId } from './parsers.js';
 
 await Actor.init();
 
@@ -8,6 +8,10 @@ Actor.on('aborting', async () => {
     log.warning('Actor aborting gracefully; stopping further fetches.');
     isAborting = true;
 });
+
+let stateStore = null;
+let seenIds = new Set();
+let seenChanged = false;
 
 try {
     const input = (await Actor.getInput()) ?? {};
@@ -25,8 +29,6 @@ try {
         throw new Error('Input "targets" must be a non-empty array of { ats, slug } objects.');
     }
 
-    let stateStore = null;
-    let seenIds = new Set();
     if (onlyNewJobs) {
         stateStore = await Actor.openKeyValueStore(stateStoreName);
         const saved = await stateStore.getValue('SEEN_JOB_IDS');
@@ -65,14 +67,24 @@ try {
         }
 
         const filtered = filterJobs(parsed, { titleKeywords, locationKeywords, remoteOnly });
-        const { results, nextSeen } = applyDelta(filtered, seenIds, onlyNewJobs);
-        seenIds = nextSeen;
+        const results = applyDelta(filtered, seenIds, onlyNewJobs);
 
         for (const item of results) {
             if (isAborting || pushedCount >= maxItems) break;
 
+            const compositeId = jobCompositeId(item);
+            if (onlyNewJobs && seenIds.has(compositeId)) continue;
+
             const chargeResult = await Actor.pushData(item, 'job-result');
-            pushedCount += 1;
+            // A zero-charge budget rejection writes nothing; a free write may also
+            // report zero charged events, but does not report a reached limit.
+            if (!chargeResult?.eventChargeLimitReached || chargeResult.chargedCount > 0) {
+                pushedCount += 1;
+                if (!seenIds.has(compositeId)) {
+                    seenIds.add(compositeId);
+                    seenChanged = true;
+                }
+            }
 
             if (chargeResult?.eventChargeLimitReached) {
                 log.info('User maxTotalChargeUsd reached; stopping cleanly.');
@@ -82,14 +94,16 @@ try {
         }
     }
 
-    if (onlyNewJobs && stateStore) {
-        await stateStore.setValue('SEEN_JOB_IDS', Array.from(seenIds).slice(-50000));
-    }
-
     log.info('Run completed.', { pushedCount, chargeLimitReached });
 } catch (err) {
     log.error('Actor failed with error', { message: err.message });
     throw err;
 } finally {
-    await Actor.exit();
+    try {
+        if (stateStore && seenChanged) {
+            await stateStore.setValue('SEEN_JOB_IDS', Array.from(seenIds).slice(-50000));
+        }
+    } finally {
+        await Actor.exit();
+    }
 }

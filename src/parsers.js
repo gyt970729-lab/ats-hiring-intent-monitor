@@ -152,19 +152,20 @@ export function filterJobs(jobs, { titleKeywords = [], locationKeywords = [], re
     });
 }
 
+export function jobCompositeId(job) {
+    return `${job.ats}:${job.companySlug}:${job.jobId}`;
+}
+
 export function applyDelta(jobs, seenIds = new Set(), onlyNewJobs = false) {
-    const nextSeen = new Set(seenIds);
     const results = [];
 
     for (const job of jobs) {
-        const compositeId = `${job.ats}:${job.companySlug}:${job.jobId}`;
-        const isNew = !seenIds.has(compositeId);
-        nextSeen.add(compositeId);
+        const isNew = !seenIds.has(jobCompositeId(job));
 
         if (!onlyNewJobs || isNew) {
             results.push({ ...job, isNew });
         }
     }
 
-    return { results, nextSeen };
+    return results;
 }

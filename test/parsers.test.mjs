@@ -55,9 +55,9 @@ test('applyDelta emits only unseen jobs when onlyNewJobs is true', () => {
         { ats: 'lever', companySlug: 'acme', jobId: 'new-2', title: 'New RevOps Lead', location: 'Remote', isRemote: true, jobUrl: 'https://2', intentSignals: ['go-to-market'] },
     ];
     const seen = new Set(['lever:acme:old-1']);
-    const { results, nextSeen } = applyDelta(jobs, seen, true);
+    const results = applyDelta(jobs, seen, true);
     assert.equal(results.length, 1);
     assert.equal(results[0].jobId, 'new-2');
     assert.equal(results[0].isNew, true);
-    assert.ok(nextSeen.has('lever:acme:new-2'));
+    assert.deepEqual([...seen], ['lever:acme:old-1']);
 });
