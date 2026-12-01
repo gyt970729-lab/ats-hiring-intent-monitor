@@ -19,6 +19,8 @@
         "type": "object",
         "properties": {
           "ats": {
+            "title": "ATS Provider",
+            "description": "Applicant tracking system that hosts the public job board.",
             "type": "string",
             "enum": [
               "greenhouse",
@@ -28,6 +30,8 @@
             ]
           },
           "slug": {
+            "title": "Company Board Slug",
+            "description": "Company identifier in the provider’s public job board URL, such as stripe for Greenhouse.",
             "type": "string"
           }
         },
