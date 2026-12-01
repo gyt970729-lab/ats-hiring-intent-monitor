@@ -1,0 +1,19 @@
+{
+  "actorSpecification": 1,
+  "name": "ats-hiring-intent-monitor",
+  "title": "Multi-ATS Hiring-Intent & Delta Monitor (Greenhouse, Lever, Ashby, SmartRecruiters)",
+  "description": "Extract structured job postings and real-time hiring-intent deltas (only new roles) from Greenhouse, Lever, Ashby, and SmartRecruiters public JSON boards. HTTP-only, zero proxies, MCP-ready.",
+  "version": "1.0",
+  "buildTag": "latest",
+  "minMemoryMbytes": 256,
+  "maxMemoryMbytes": 1024,
+  "defaultMemoryMbytes": 256,
+  "usesStandbyMode": false,
+  "dockerfile": "../Dockerfile",
+  "readme": "../README.md",
+  "input": "./input_schema.json",
+  "output": "./output_schema.json",
+  "storages": {
+    "dataset": "./dataset_schema.json"
+  }
+}

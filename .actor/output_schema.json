@@ -1,0 +1,12 @@
+{
+  "actorOutputSchemaVersion": 1,
+  "title": "ATS Hiring-Intent Monitor Output",
+  "properties": {
+    "jobs": {
+      "type": "string",
+      "title": "Normalized Job Postings & Hiring Signals",
+      "description": "Structured job records filtered by your criteria and tagged with hiring-intent signals.",
+      "template": "{{links.apiDefaultDatasetUrl}}/items"
+    }
+  }
+}

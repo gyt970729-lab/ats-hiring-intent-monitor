@@ -1,0 +1,118 @@
+{
+  "actorSpecification": 1,
+  "fields": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "ats": {
+        "type": "string",
+        "title": "ATS Provider",
+        "description": "Source ATS platform (greenhouse, lever, ashby, smartrecruiters).",
+        "example": "greenhouse"
+      },
+      "companySlug": {
+        "type": "string",
+        "title": "Company Slug",
+        "description": "Board identifier slug.",
+        "example": "stripe"
+      },
+      "jobId": {
+        "type": "string",
+        "title": "Job ID",
+        "description": "Unique job identifier from the ATS.",
+        "example": "6123456"
+      },
+      "title": {
+        "type": "string",
+        "title": "Job Title",
+        "description": "Role title.",
+        "example": "Senior AI Engineer"
+      },
+      "department": {
+        "type": "string",
+        "title": "Department",
+        "description": "Team or department name.",
+        "example": "Engineering"
+      },
+      "location": {
+        "type": "string",
+        "title": "Location",
+        "description": "Job location text.",
+        "example": "Remote - US"
+      },
+      "isRemote": {
+        "type": "boolean",
+        "title": "Remote",
+        "description": "Whether the role is remote-friendly.",
+        "example": true
+      },
+      "jobUrl": {
+        "type": "string",
+        "title": "Job URL",
+        "description": "Direct public application URL.",
+        "example": "https://boards.greenhouse.io/stripe/jobs/6123456"
+      },
+      "publishedAt": {
+        "type": "string",
+        "title": "Published At",
+        "description": "ISO-8601 timestamp when posted or updated.",
+        "example": "2026-11-30T12:00:00.000Z"
+      },
+      "intentSignals": {
+        "type": "array",
+        "title": "Hiring Intent Signals",
+        "description": "Derived commercial intent tags (e.g., ai-expansion, go-to-market, leadership-hire).",
+        "items": {
+          "type": "string"
+        }
+      },
+      "isNew": {
+        "type": "boolean",
+        "title": "New Since Last Run",
+        "description": "True if this job ID was not seen in the previous delta snapshot.",
+        "example": true
+      }
+    },
+    "required": [
+      "ats",
+      "companySlug",
+      "jobId",
+      "title",
+      "jobUrl",
+      "isRemote",
+      "intentSignals"
+    ]
+  },
+  "views": {
+    "overview": {
+      "title": "Hiring Signals Overview",
+      "transformation": {
+        "fields": [
+          "ats",
+          "companySlug",
+          "title",
+          "department",
+          "location",
+          "isRemote",
+          "intentSignals",
+          "isNew",
+          "jobUrl"
+        ]
+      },
+      "display": {
+        "component": "table",
+        "properties": {
+          "jobUrl": {
+            "format": "link"
+          },
+          "isRemote": {
+            "format": "boolean"
+          },
+          "isNew": {
+            "format": "boolean"
+          }
+        }
+      }
+    }
+  }
+}

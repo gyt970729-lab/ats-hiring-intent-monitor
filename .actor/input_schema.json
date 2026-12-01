@@ -1,0 +1,86 @@
+{
+  "title": "Multi-ATS Hiring-Intent Monitor Input",
+  "description": "Provide company board slugs across Greenhouse, Lever, Ashby, or SmartRecruiters. Filter by title, location, or remote status before charging, and optionally emit only newly opened roles since the last run.",
+  "type": "object",
+  "schemaVersion": 1,
+  "properties": {
+    "targets": {
+      "title": "Target ATS Boards",
+      "type": "array",
+      "description": "List of company ATS board targets to monitor. Each item specifies the ATS provider and company slug (e.g., greenhouse + stripe).",
+      "editor": "json",
+      "prefill": [
+        {
+          "ats": "greenhouse",
+          "slug": "stripe"
+        }
+      ],
+      "items": {
+        "type": "object",
+        "properties": {
+          "ats": {
+            "type": "string",
+            "enum": [
+              "greenhouse",
+              "lever",
+              "ashby",
+              "smartrecruiters"
+            ]
+          },
+          "slug": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ats",
+          "slug"
+        ]
+      }
+    },
+    "titleKeywords": {
+      "title": "Title Include Keywords",
+      "type": "array",
+      "description": "Optional case-insensitive keywords to match in job titles (e.g., ['AI', 'Sales', 'RevOps']). Leave empty to include all roles.",
+      "editor": "stringList",
+      "default": []
+    },
+    "locationKeywords": {
+      "title": "Location Filter Keywords",
+      "type": "array",
+      "description": "Optional case-insensitive keywords to match in job locations (e.g., ['Remote', 'US', 'London']).",
+      "editor": "stringList",
+      "default": []
+    },
+    "remoteOnly": {
+      "title": "Remote Roles Only",
+      "type": "boolean",
+      "description": "If true, only return roles marked as remote or containing 'remote' in the location.",
+      "default": false
+    },
+    "onlyNewJobs": {
+      "title": "Delta Mode (Only New Jobs)",
+      "type": "boolean",
+      "description": "If true, compares against the named stateStoreName snapshot and emits only newly posted jobs since the previous run.",
+      "default": false
+    },
+    "stateStoreName": {
+      "title": "Delta State Key-Value Store Name",
+      "type": "string",
+      "description": "Named Apify Key-Value Store used to persist seen job IDs across scheduled runs when onlyNewJobs is enabled.",
+      "editor": "textfield",
+      "default": "ats-hiring-intent-state"
+    },
+    "maxItems": {
+      "title": "Maximum Jobs to Output",
+      "type": "integer",
+      "description": "Hard cap on total output job records for this run to control Pay-Per-Event spend.",
+      "default": 50,
+      "prefill": 5,
+      "minimum": 1,
+      "maximum": 10000
+    }
+  },
+  "required": [
+    "targets"
+  ]
+}
