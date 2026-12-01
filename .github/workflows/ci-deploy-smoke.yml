@@ -1,0 +1,136 @@
+name: ATS tests and daily Apify smoke
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '0 6 * * *'
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm test
+
+  smoke:
+    if: github.event_name == 'schedule'
+    needs: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency:
+      group: ats-apify-daily-smoke
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/github-script@v7
+        id: probe
+        name: Check latest Apify build with a $0.05 run cap
+        env:
+          APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}
+          APIFY_ACTOR_ID: ${{ vars.APIFY_ACTOR_ID }}
+        with:
+          script: |
+            const token = process.env.APIFY_TOKEN;
+            const actorId = process.env.APIFY_ACTOR_ID;
+            if (!token || actorId !== 'gytlabs~ats-hiring-intent-monitor') {
+              throw new Error('Missing APIFY_TOKEN or unexpected APIFY_ACTOR_ID');
+            }
+            const api = 'https://api.apify.com/v2';
+            const read = async (path, options = {}) => {
+              const response = await fetch(api + path, {
+                ...options,
+                redirect: 'error',
+                signal: AbortSignal.timeout(25000),
+                headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+              });
+              if (!response.ok) throw new Error('Apify API HTTP ' + response.status);
+              return response.json();
+            };
+            const id = value => typeof value === 'string' && /^[A-Za-z0-9]+$/.test(value);
+            const actorPath = '/actors/' + encodeURIComponent(actorId);
+            // Do not retry a POST: an ambiguous response may still have started a billable run.
+            const { data: started } = await read(actorPath + '/runs?build=latest&maxTotalChargeUsd=0.05&timeout=90&forcePermissionLevel=LIMITED_PERMISSIONS', {
+              method: 'POST',
+              body: JSON.stringify({ targets: [{ ats: 'greenhouse', slug: 'stripe' }], maxItems: 3, onlyNewJobs: false }),
+            });
+            if (!id(started?.id)) throw new Error('Missing Apify run ID');
+            const runId = started.id;
+            const runLink = 'https://console.apify.com/actors/sjM2B5LPysWsFKECd/runs/' + runId;
+            core.setOutput('run-url', runLink);
+            core.info('Apify run: ' + runLink);
+            const active = new Set(['READY', 'RUNNING', 'TIMING-OUT', 'ABORTING']);
+            const deadline = Date.now() + 140000;
+            let run = started;
+            while (active.has(run?.status) && Date.now() < deadline) {
+              const response = await read('/actor-runs/' + runId + '?waitForFinish=15');
+              run = response.data;
+              if (active.has(run?.status)) await new Promise(resolve => setTimeout(resolve, 2000));
+            }
+            if (active.has(run?.status)) {
+              core.setOutput('reason', 'Run did not reach a terminal state before monitoring ended. Check the live run; this is not a confirmed Actor failure.');
+              throw new Error('Apify run status could not yet be verified');
+            }
+            if (run?.status !== 'SUCCEEDED') {
+              const terminal = new Set(['FAILED', 'TIMED-OUT', 'ABORTED']);
+              core.setOutput('reason', terminal.has(run?.status) ? 'Apify ended with ' + run.status + '.' : 'Apify returned an unexpected run status.');
+              throw new Error('Apify run did not succeed');
+            }
+            if (!id(run.defaultDatasetId)) throw new Error('Missing Apify dataset ID');
+            const rows = await read('/datasets/' + run.defaultDatasetId + '/items?limit=4&format=json');
+            const hasText = value => typeof value === 'string' && value.trim().length > 0;
+            const unique = new Set();
+            const valid = row => {
+              if (!row || row.ats !== 'greenhouse' || row.companySlug !== 'stripe'
+                || !hasText(row.jobId) || !hasText(row.title) || !hasText(row.jobUrl)
+                || typeof row.isRemote !== 'boolean' || !Array.isArray(row.intentSignals)
+                || !row.intentSignals.every(tag => typeof tag === 'string') || unique.has(row.jobId)) return false;
+              try { if (new URL(row.jobUrl).protocol !== 'https:') return false; } catch { return false; }
+              unique.add(row.jobId);
+              return true;
+            };
+            if (!Array.isArray(rows) || rows.length < 1 || rows.length > 3 || !rows.every(valid)) {
+              core.setOutput('reason', 'Run succeeded but returned no jobs, too many jobs, duplicate IDs, or invalid required fields.');
+              throw new Error('Unexpected Apify smoke dataset');
+            }
+            core.info('Verified ' + rows.length + ' valid result(s).');
+
+      - uses: actions/github-script@v7
+        if: failure() && steps.probe.outcome == 'failure'
+        name: Open one tracking issue if the check fails
+        env:
+          SMOKE_RUN_URL: ${{ steps.probe.outputs.run-url }}
+          SMOKE_REASON: ${{ steps.probe.outputs.reason }}
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const title = 'Daily Apify smoke check needs investigation';
+            const label = 'dot-auto-fix';
+            let existing;
+            for await (const page of github.paginate.iterator(github.rest.issues.listForRepo, { owner, repo, state: 'open', labels: label, per_page: 100 })) {
+              existing = page.data.find(issue => !issue.pull_request && issue.title === title);
+              if (existing) break;
+            }
+            if (existing) {
+              core.info('Existing tracking issue: ' + existing.html_url);
+              return;
+            }
+            try { await github.rest.issues.getLabel({ owner, repo, name: label }); }
+            catch (error) {
+              if (error.status !== 404) throw error;
+              await github.rest.issues.createLabel({ owner, repo, name: label, color: 'b60205', description: 'Apify smoke check requires investigation' });
+            }
+            const actionsUrl = context.serverUrl + '/' + owner + '/' + repo + '/actions/runs/' + context.runId;
+            const detail = process.env.SMOKE_REASON || 'No terminal diagnosis. Check GitHub Actions for configuration or API errors.';
+            const apifyLink = process.env.SMOKE_RUN_URL;
+            const body = [detail, '', 'GitHub Actions: ' + actionsUrl, ...(apifyLink ? ['Apify run: ' + apifyLink] : []), '', 'Inspect the actual failure before proposing a fix. Close this issue once a successful run verifies recovery.'].join('\n');
+            await github.rest.issues.create({ owner, repo, title, body, labels: [label] });
